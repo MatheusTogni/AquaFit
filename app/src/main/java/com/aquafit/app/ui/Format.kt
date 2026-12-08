@@ -2,6 +2,7 @@ package com.aquafit.app.ui
 
 import com.aquafit.app.data.Exercise
 import com.aquafit.app.data.ExerciseMode
+import com.aquafit.app.data.TrailDayExercise
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -45,4 +46,10 @@ object Fmt {
         if (mode == ExerciseMode.REPS) "$reps reps" else duration(seconds)
 
     fun target(e: Exercise): String = "${e.sets} × ${amount(e.mode, e.reps, e.seconds)} · ${kg(e.weightKg)}"
+
+    /** Meta de um exercício de trilha, ex.: "3 × 8 reps por lado" ou "2 rodadas · 20s". */
+    fun trailTarget(e: TrailDayExercise, circuit: Boolean = false): String {
+        val value = amount(e.movement.mode, e.amount, e.amount) + (e.per?.let { " $it" } ?: "")
+        return if (circuit) "${e.sets} rodadas · $value" else "${e.sets} × $value"
+    }
 }

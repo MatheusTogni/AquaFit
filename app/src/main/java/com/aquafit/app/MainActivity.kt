@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import com.aquafit.app.data.Repository
 import com.aquafit.app.data.RunDraft
+import com.aquafit.app.data.TrailCatalog
 import com.aquafit.app.data.Workout
 import com.aquafit.app.ui.BtnStyle
 import com.aquafit.app.ui.CARD_RADIUS
@@ -50,6 +51,7 @@ class MainActivity : OceanActivity() {
         super.onCreate(savedInstanceState)
         setupScreen("Aqua Fit 🌊", "Seus treinos de calistenia", showBack = false)
         setHeaderNote("v${appVersion()}")
+        addHeaderAction("🧭 Trilhas") { startActivity(Intent(this, TrailsActivity::class.java)) }
         addHeaderAction("🐚 Histórico") { startActivity(Intent(this, HistoryActivity::class.java)) }
         addFab("+") { promptNewWorkout() }
         Updater.check()
@@ -81,17 +83,28 @@ class MainActivity : OceanActivity() {
     private fun offerResume() {
         if (resumeDialog?.isShowing == true) return
         val draft = RunDraft.load(this) ?: return
-        if (repo.workout(draft.workoutId) == null) {
-            RunDraft.clear(this)
-            return
+        val runIntent = if (draft.isTrail) {
+            // Missão de trilha: só retoma se o dia ainda for o disponível.
+            val trail = TrailCatalog.find(draft.trailKey)
+            if (trail == null || !repo.trailProgress(trail.key).isAvailable(trail, draft.trailDay)) {
+                RunDraft.clear(this)
+                return
+            }
+            Intent(this, WorkoutRunActivity::class.java)
+                .putExtra(WorkoutRunActivity.EXTRA_TRAIL_KEY, trail.key)
+                .putExtra(WorkoutRunActivity.EXTRA_TRAIL_DAY, draft.trailDay)
+        } else {
+            if (repo.workout(draft.workoutId) == null) {
+                RunDraft.clear(this)
+                return
+            }
+            Intent(this, WorkoutRunActivity::class.java).putExtra(EXTRA_WORKOUT_ID, draft.workoutId)
         }
         resumeDialog = dialogBuilder()
-            .setTitle("Treino em andamento 🏄")
+            .setTitle(if (draft.isTrail) "Missão em andamento 🧭" else "Treino em andamento 🏄")
             .setMessage("Você tem um treino em andamento: ${draft.workoutName}. Continuar?")
             .setCancelable(false)
-            .setPositiveButton("Continuar") { _, _ ->
-                startActivity(Intent(this, WorkoutRunActivity::class.java).putExtra(EXTRA_WORKOUT_ID, draft.workoutId))
-            }
+            .setPositiveButton("Continuar") { _, _ -> startActivity(runIntent) }
             .setNegativeButton("Descartar") { _, _ -> RunDraft.clear(this) }
             .show()
     }

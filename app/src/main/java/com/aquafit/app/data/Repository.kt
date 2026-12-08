@@ -3,6 +3,7 @@ package com.aquafit.app.data
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
 
 class Repository private constructor(context: Context) {
 
@@ -235,6 +236,80 @@ class Repository private constructor(context: Context) {
 
     fun deleteSession(id: Long) {
         db.writableDatabase.delete("session", "id = ?", arrayOf(id.toString()))
+    }
+
+    // ---------- Trilhas ----------
+
+    fun trailProgress(key: String): TrailProgress = progressOf(db.readableDatabase, key)
+
+    private fun progressOf(sdb: SQLiteDatabase, key: String): TrailProgress {
+        var startedAt: Long? = null
+        var completedAt: Long? = null
+        sdb.rawQuery("SELECT started_at, completed_at FROM trail_progress WHERE trail_key = ?", arrayOf(key)).use { c ->
+            if (c.moveToFirst()) {
+                startedAt = c.getLong(0)
+                completedAt = if (c.isNull(1)) null else c.getLong(1)
+            }
+        }
+        val done = sdb.rawQuery(
+            "SELECT day_number, completed_at FROM trail_day_done WHERE trail_key = ?",
+            arrayOf(key)
+        ).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getInt(0), c.getLong(1)) }
+        }
+        return TrailProgress(startedAt, completedAt, done)
+    }
+
+    /** Inicia a trilha (só uma vez: se já começou, nada muda). */
+    fun startTrail(key: String) {
+        val v = ContentValues().apply {
+            put("trail_key", key)
+            put("started_at", System.currentTimeMillis())
+        }
+        db.writableDatabase.insertWithOnConflict("trail_progress", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    /**
+     * Conclui o dia atual da trilha e, se for o último, registra a conclusão da trilha.
+     * Retorna false se o dia não for o disponível (bloqueado ou já concluído).
+     */
+    fun completeTrailDay(trail: Trail, day: Int, sessionId: Long? = null): Boolean {
+        val wdb = db.writableDatabase
+        wdb.beginTransaction()
+        try {
+            val progress = progressOf(wdb, trail.key)
+            if (progress.currentDay(trail) != day) return false
+            val now = System.currentTimeMillis()
+            val v = ContentValues().apply {
+                put("trail_key", trail.key)
+                put("day_number", day)
+                put("completed_at", now)
+                if (sessionId != null) put("session_id", sessionId) else putNull("session_id")
+            }
+            wdb.insertOrThrow("trail_day_done", null, v)
+            if (progress.completedCount + 1 >= trail.days.size) {
+                val done = ContentValues().apply { put("completed_at", now) }
+                wdb.update("trail_progress", done, "trail_key = ?", arrayOf(trail.key))
+            }
+            wdb.setTransactionSuccessful()
+            return true
+        } finally {
+            wdb.endTransaction()
+        }
+    }
+
+    /** Grava a missão no histórico e conclui o dia, tudo ou nada. */
+    fun saveTrailMission(trail: Trail, day: Int, session: Session, sets: List<SessionSet>): Boolean {
+        val wdb = db.writableDatabase
+        wdb.beginTransaction()
+        try {
+            val sessionId = saveSession(session, sets)
+            if (!completeTrailDay(trail, day, sessionId)) return false
+            wdb.setTransactionSuccessful()
+            return true
+        } finally {
+            wdb.endTransaction()
+        }
     }
 
     /** Data da última sessão do treino (para mostrar na lista). */

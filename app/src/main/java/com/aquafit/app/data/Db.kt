@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Db(context: Context) : SQLiteOpenHelper(context, "aquafit.db", null, 2) {
+class Db(context: Context) : SQLiteOpenHelper(context, "aquafit.db", null, 3) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -68,6 +68,34 @@ class Db(context: Context) : SQLiteOpenHelper(context, "aquafit.db", null, 2) {
         )
         db.execSQL("CREATE INDEX idx_exercise_workout ON exercise(workout_id, position)")
         db.execSQL("CREATE INDEX idx_set_session ON session_set(session_id)")
+        createTrailTables(db)
+    }
+
+    /**
+     * Progresso das trilhas. A definição dos dias fica no código (TrailCatalog);
+     * aqui só fica o que o usuário fez.
+     */
+    private fun createTrailTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS trail_progress (
+                trail_key TEXT PRIMARY KEY,
+                started_at INTEGER NOT NULL,
+                completed_at INTEGER
+            )
+            """
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS trail_day_done (
+                trail_key TEXT NOT NULL,
+                day_number INTEGER NOT NULL,
+                completed_at INTEGER NOT NULL,
+                session_id INTEGER REFERENCES session(id) ON DELETE SET NULL,
+                PRIMARY KEY (trail_key, day_number)
+            )
+            """
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -83,6 +111,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "aquafit.db", null, 2) {
                 )
                 """
             )
+        }
+        if (oldVersion < 3) {
+            // Trilhas: só cria tabelas novas, sem mexer nas existentes.
+            createTrailTables(db)
         }
     }
 }

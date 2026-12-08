@@ -27,6 +27,9 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".HistoryActivity" />
         <activity android:name=".SessionDetailActivity" />
+        <activity android:name=".TrailsActivity" />
+        <activity android:name=".TrailActivity" />
+        <activity android:name=".TrailDayActivity" />
 
         <!-- Resultado da instalação de uma atualização (confirmação, sucesso ou falha). -->
         <receiver
